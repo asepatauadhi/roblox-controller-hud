@@ -1,10 +1,10 @@
 --[[
-    Roblox Controller Input HUD (RGB Edition)
-    - Lightweight matte-black draggable UI (Mouse + Multi-Touch safe)
-    - Displays all Gamepad1..Gamepad8 inputs in real time (Buttons, D-Pad, Triggers L2/R2 analog pressure, Sticks LS/RS + L3/R3, Select/Start)
-    - Smooth flowing RGB lighting on pressed inputs (0 CPU usage when idle)
-    - Instant Xbox / PlayStation layout switch, Scale (0.8x / 1.0x / 1.25x), Lock Drag, Minimize, Clean Close
-    - Works via loadstring(game:HttpGet(...))() and as a standard LocalScript in StarterPlayerScripts / StarterGui
+    Roblox Controller HUD (Minimal Matte Black + RGB on Press)
+    - Quiet matte-black draggable gamepad overlay (Mouse + Multi-Touch safe)
+    - Supports Gamepad1..Gamepad8: Face buttons, D-Pad, Bumpers, Analog Triggers (L2/R2), Sticks + L3/R3, Select/Start
+    - Vivid flowing RGB lighting ONLY on pressed inputs (0% CPU usage when idle)
+    - Symbol-only settings dock: Layout (Xbox/PS), Scale (0.8x/1.0x/1.25x), Lock, Minimize, Close
+    - Works via loadstring(game:HttpGet(...))() and as a LocalScript in StarterPlayerScripts / StarterGui
 ]]
 
 local Players = game:GetService("Players")
@@ -12,69 +12,52 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
 
--- Configuration
+-- Configuration (all layout values strictly on a 4px grid)
 local CONFIG = {
     GUI_NAME = "ControllerHUD_RGB",
     DEFAULT_LAYOUT = "XBOX", -- "XBOX" or "PS"
     SCALES = { 0.8, 1.0, 1.25 },
-    SCALE_LABELS = { "0.8x", "1.0x", "1.25x" },
     DEFAULT_SCALE_INDEX = 2,
     RGB_SPEED = 0.65,
     FADE_SPEED = 8.0,
     STICK_DEADZONE = 0.14,
     STICK_VISUAL_DEADZONE = 0.04,
     TRIGGER_THRESHOLD = 0.08,
-    PANEL_TRANSPARENCY = 0.12,
+    PANEL_TRANSPARENCY = 0.14,
     EDGE_PADDING = 8,
-    BASE_WIDTH = 308,
-    BASE_HEIGHT = 176,
-    MINIMIZED_HEIGHT = 28,
+    BASE_WIDTH = 264,
+    BASE_HEIGHT = 120,
+    MINI_WIDTH = 52,
+    MINI_HEIGHT = 24,
+    DOCK_WIDTH = 144,
+    DOCK_HEIGHT = 32,
 }
 
--- Matte Obsidian Black Theme + Vivid RGB on Active
+-- Pure Graphite / Matte Obsidian Neutral Ramp (no neon/purple chrome)
 local THEME = {
-    PanelBg         = Color3.fromRGB(10, 10, 14),
-    PanelStroke     = Color3.fromRGB(36, 36, 48),
-    HeaderBtnBg     = Color3.fromRGB(20, 20, 28),
-    HeaderBtnStroke = Color3.fromRGB(44, 44, 58),
-    HeaderBtnText   = Color3.fromRGB(178, 178, 198),
-    HeaderBtnLockBg = Color3.fromRGB(38, 30, 16),
-    HeaderBtnLock   = Color3.fromRGB(240, 185, 75),
-    TitleText       = Color3.fromRGB(214, 214, 228),
-    Divider         = Color3.fromRGB(30, 30, 42),
-    BtnIdleBg       = Color3.fromRGB(20, 20, 27),
-    BtnIdleStroke   = Color3.fromRGB(48, 48, 64),
-    BtnIdleText     = Color3.fromRGB(192, 192, 212),
-    BtnActiveText   = Color3.fromRGB(255, 255, 255),
-    DpadCenterBg    = Color3.fromRGB(15, 15, 21),
-    StickWellBg     = Color3.fromRGB(13, 13, 19),
-    StickWellStroke = Color3.fromRGB(42, 42, 56),
-    StickWellLine   = Color3.fromRGB(28, 28, 40),
-    StickKnobBg     = Color3.fromRGB(28, 28, 38),
-    StickKnobStroke = Color3.fromRGB(60, 60, 78),
-    ReadoutBg       = Color3.fromRGB(7, 7, 11),
-    ReadoutStroke   = Color3.fromRGB(30, 30, 42),
-    ReadoutIdle     = Color3.fromRGB(104, 104, 128),
-    DotDisconnected = Color3.fromRGB(92, 92, 112),
-    DotConnected    = Color3.fromRGB(46, 229, 157),
-    CloseBg         = Color3.fromRGB(36, 18, 22),
-    CloseStroke     = Color3.fromRGB(82, 34, 42),
-    CloseText       = Color3.fromRGB(240, 110, 120),
+    Surface0    = Color3.fromRGB(9, 9, 11),     -- Main panel & dock
+    Surface1    = Color3.fromRGB(17, 17, 19),   -- Recessed stick wells
+    Surface2    = Color3.fromRGB(24, 24, 27),   -- Idle buttons & pills
+    Surface3    = Color3.fromRGB(34, 34, 38),   -- Stick caps & active dock button
+    Hairline    = Color3.fromRGB(39, 39, 42),   -- Quiet 1px borders
+    Rim         = Color3.fromRGB(52, 52, 58),   -- Subtle button/cap borders
+    FgPrimary   = Color3.fromRGB(250, 250, 250),-- Pressed text/icon & locked icon
+    FgSecondary = Color3.fromRGB(161, 161, 170),-- Idle button labels & dock icons
+    FgMuted     = Color3.fromRGB(113, 113, 122),-- Quiet settings trigger
+    CloseFg     = Color3.fromRGB(212, 120, 128),-- Toned-down rose close symbol
+    DotIdle     = Color3.fromRGB(82, 82, 91),   -- Mini pill idle dot
+    DotReady    = Color3.fromRGB(161, 161, 170),-- Mini pill connected dot
 }
 
--- Safe Fonts (compatible across all Roblox versions)
+-- Safe Fonts
 local FONT_BOLD = Enum.Font.SourceSansBold
-local FONT_MEDIUM = Enum.Font.SourceSansSemibold
 pcall(function()
     if Enum.Font.GothamBold then
         FONT_BOLD = Enum.Font.GothamBold
     end
-    if Enum.Font.GothamMedium then
-        FONT_MEDIUM = Enum.Font.GothamMedium
-    end
 end)
 
--- Cleanup any previous instance so re-executing loadstring never duplicates UI or leaks events
+-- Singleton cleanup so re-executing loadstring never stacks UIs or leaks listeners
 local ENV = (type(getgenv) == "function" and getgenv()) or _G
 if type(ENV) == "table" and type(ENV._ControllerHUD_RGB_Cleanup) == "function" then
     pcall(ENV._ControllerHUD_RGB_Cleanup)
@@ -118,7 +101,7 @@ if existing then
     end)
 end
 
--- Gamepad UserInputType lookup (supports Gamepad1..Gamepad8)
+-- Gamepad1..Gamepad8 lookup
 local GAMEPAD_SLOTS = {
     [Enum.UserInputType.Gamepad1] = 1,
     [Enum.UserInputType.Gamepad2] = 2,
@@ -130,80 +113,42 @@ local GAMEPAD_SLOTS = {
     [Enum.UserInputType.Gamepad8] = 8,
 }
 
--- Display names per layout
-local DISPLAY_NAMES = {
+-- Button text labels per layout (empty string when vector icon or pure pill)
+local LABELS = {
     XBOX = {
-        [Enum.KeyCode.ButtonA]      = { btn = "A",  read = "A" },
-        [Enum.KeyCode.ButtonB]      = { btn = "B",  read = "B" },
-        [Enum.KeyCode.ButtonX]      = { btn = "X",  read = "X" },
-        [Enum.KeyCode.ButtonY]      = { btn = "Y",  read = "Y" },
-        [Enum.KeyCode.ButtonL1]     = { btn = "LB", read = "LB" },
-        [Enum.KeyCode.ButtonR1]     = { btn = "RB", read = "RB" },
-        [Enum.KeyCode.ButtonL2]     = { btn = "LT", read = "LT" },
-        [Enum.KeyCode.ButtonR2]     = { btn = "RT", read = "RT" },
-        [Enum.KeyCode.ButtonL3]     = { btn = "L3", read = "L3" },
-        [Enum.KeyCode.ButtonR3]     = { btn = "R3", read = "R3" },
-        [Enum.KeyCode.ButtonSelect] = { btn = "VW", read = "VIEW" },
-        [Enum.KeyCode.ButtonStart]  = { btn = "MN", read = "MENU" },
-        [Enum.KeyCode.DPadUp]       = { btn = "",   read = "UP" },
-        [Enum.KeyCode.DPadDown]     = { btn = "",   read = "DOWN" },
-        [Enum.KeyCode.DPadLeft]     = { btn = "",   read = "LEFT" },
-        [Enum.KeyCode.DPadRight]    = { btn = "",   read = "RIGHT" },
-        [Enum.KeyCode.Thumbstick1]  = { btn = "L",  read = "LS" },
-        [Enum.KeyCode.Thumbstick2]  = { btn = "R",  read = "RS" },
+        [Enum.KeyCode.ButtonA]      = "A",
+        [Enum.KeyCode.ButtonB]      = "B",
+        [Enum.KeyCode.ButtonX]      = "X",
+        [Enum.KeyCode.ButtonY]      = "Y",
+        [Enum.KeyCode.ButtonL1]     = "LB",
+        [Enum.KeyCode.ButtonR1]     = "RB",
+        [Enum.KeyCode.ButtonL2]     = "LT",
+        [Enum.KeyCode.ButtonR2]     = "RT",
+        [Enum.KeyCode.ButtonL3]     = "L3",
+        [Enum.KeyCode.ButtonR3]     = "R3",
+        [Enum.KeyCode.Thumbstick1]  = "L",
+        [Enum.KeyCode.Thumbstick2]  = "R",
     },
     PS = {
-        [Enum.KeyCode.ButtonA]      = { btn = "",   read = "CROSS" },
-        [Enum.KeyCode.ButtonB]      = { btn = "",   read = "CIRCLE" },
-        [Enum.KeyCode.ButtonX]      = { btn = "",   read = "SQUARE" },
-        [Enum.KeyCode.ButtonY]      = { btn = "",   read = "TRIANGLE" },
-        [Enum.KeyCode.ButtonL1]     = { btn = "L1", read = "L1" },
-        [Enum.KeyCode.ButtonR1]     = { btn = "R1", read = "R1" },
-        [Enum.KeyCode.ButtonL2]     = { btn = "L2", read = "L2" },
-        [Enum.KeyCode.ButtonR2]     = { btn = "R2", read = "R2" },
-        [Enum.KeyCode.ButtonL3]     = { btn = "L3", read = "L3" },
-        [Enum.KeyCode.ButtonR3]     = { btn = "R3", read = "R3" },
-        [Enum.KeyCode.ButtonSelect] = { btn = "SH", read = "SHARE" },
-        [Enum.KeyCode.ButtonStart]  = { btn = "OP", read = "OPTIONS" },
-        [Enum.KeyCode.DPadUp]       = { btn = "",   read = "UP" },
-        [Enum.KeyCode.DPadDown]     = { btn = "",   read = "DOWN" },
-        [Enum.KeyCode.DPadLeft]     = { btn = "",   read = "LEFT" },
-        [Enum.KeyCode.DPadRight]    = { btn = "",   read = "RIGHT" },
-        [Enum.KeyCode.Thumbstick1]  = { btn = "L",  read = "L-STICK" },
-        [Enum.KeyCode.Thumbstick2]  = { btn = "R",  read = "R-STICK" },
+        [Enum.KeyCode.ButtonA]      = "",
+        [Enum.KeyCode.ButtonB]      = "",
+        [Enum.KeyCode.ButtonX]      = "",
+        [Enum.KeyCode.ButtonY]      = "",
+        [Enum.KeyCode.ButtonL1]     = "L1",
+        [Enum.KeyCode.ButtonR1]     = "R1",
+        [Enum.KeyCode.ButtonL2]     = "L2",
+        [Enum.KeyCode.ButtonR2]     = "R2",
+        [Enum.KeyCode.ButtonL3]     = "L3",
+        [Enum.KeyCode.ButtonR3]     = "R3",
+        [Enum.KeyCode.Thumbstick1]  = "L",
+        [Enum.KeyCode.Thumbstick2]  = "R",
     },
 }
 
--- Stable readout ordering
-local READOUT_ORDER = {
-    Enum.KeyCode.ButtonL2,
-    Enum.KeyCode.ButtonL1,
-    Enum.KeyCode.ButtonR1,
-    Enum.KeyCode.ButtonR2,
-    Enum.KeyCode.DPadUp,
-    Enum.KeyCode.DPadDown,
-    Enum.KeyCode.DPadLeft,
-    Enum.KeyCode.DPadRight,
-    Enum.KeyCode.ButtonSelect,
-    Enum.KeyCode.ButtonStart,
-    Enum.KeyCode.Thumbstick1,
-    Enum.KeyCode.ButtonL3,
-    Enum.KeyCode.Thumbstick2,
-    Enum.KeyCode.ButtonR3,
-    Enum.KeyCode.ButtonY,
-    Enum.KeyCode.ButtonX,
-    Enum.KeyCode.ButtonB,
-    Enum.KeyCode.ButtonA,
-}
-
--- Helper constructors
+-- UI Helper Builders
 local function addCorner(parent, radiusPx, isPill)
     local c = Instance.new("UICorner")
-    if isPill then
-        c.CornerRadius = UDim.new(1, 0)
-    else
-        c.CornerRadius = UDim.new(0, radiusPx)
-    end
+    c.CornerRadius = isPill and UDim.new(1, 0) or UDim.new(0, radiusPx)
     c.Parent = parent
     return c
 end
@@ -211,117 +156,39 @@ end
 local function addStroke(parent, color, thickness)
     local s = Instance.new("UIStroke")
     s.Color = color
-    s.Thickness = thickness or 1.2
+    s.Thickness = thickness or 1
     s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
     s.Parent = parent
     return s
 end
 
-local function createText(parent, text, textSize, font, color, zIndex)
+local function createText(parent, text, textSize, color, zIndex)
     local lbl = Instance.new("TextLabel")
     lbl.BackgroundTransparency = 1
     lbl.Size = UDim2.new(1, 0, 1, 0)
     lbl.Text = text
     lbl.TextSize = textSize
-    lbl.Font = font or FONT_BOLD
-    lbl.TextColor3 = color or THEME.BtnIdleText
+    lbl.Font = FONT_BOLD
+    lbl.TextColor3 = color or THEME.FgSecondary
     lbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-    lbl.TextStrokeTransparency = 0.85
+    lbl.TextStrokeTransparency = 0.9
     lbl.ZIndex = zIndex or 3
     lbl.Parent = parent
     return lbl
 end
 
-local function createVectorBar(parent, w, h, offsetX, offsetY, rotation, color)
+local function makeBar(parent, w, h, ox, oy, rot, color, zIndex)
     local bar = Instance.new("Frame")
     bar.AnchorPoint = Vector2.new(0.5, 0.5)
-    bar.Position = UDim2.new(0.5, offsetX, 0.5, offsetY)
+    bar.Position = UDim2.new(0.5, ox or 0, 0.5, oy or 0)
     bar.Size = UDim2.new(0, w, 0, h)
-    bar.Rotation = rotation or 0
-    bar.BackgroundColor3 = color or THEME.BtnIdleText
+    bar.Rotation = rot or 0
+    bar.BackgroundColor3 = color or THEME.FgSecondary
     bar.BorderSizePixel = 0
-    bar.ZIndex = 4
+    bar.ZIndex = zIndex or 4
     addCorner(bar, 0, true)
     bar.Parent = parent
     return bar
-end
-
--- Build crisp vector chevron for D-Pad (zero font dependency across all devices)
-local function buildChevronIcon(parent, dir)
-    local holder = Instance.new("Frame")
-    holder.BackgroundTransparency = 1
-    holder.Size = UDim2.new(1, 0, 1, 0)
-    holder.ZIndex = 4
-    holder.Parent = parent
-
-    local bars = {}
-    if dir == "UP" then
-        bars[1] = createVectorBar(holder, 6, 2, -2, 0, -45)
-        bars[2] = createVectorBar(holder, 6, 2, 2, 0, 45)
-    elseif dir == "DOWN" then
-        bars[1] = createVectorBar(holder, 6, 2, -2, 0, 45)
-        bars[2] = createVectorBar(holder, 6, 2, 2, 0, -45)
-    elseif dir == "LEFT" then
-        bars[1] = createVectorBar(holder, 6, 2, 0, -2, -45)
-        bars[2] = createVectorBar(holder, 6, 2, 0, 2, 45)
-    elseif dir == "RIGHT" then
-        bars[1] = createVectorBar(holder, 6, 2, 0, -2, 45)
-        bars[2] = createVectorBar(holder, 6, 2, 0, 2, -45)
-    end
-
-    return {
-        container = holder,
-        bars = bars,
-        strokes = {},
-    }
-end
-
--- Build crisp vector PlayStation face symbols (zero Unicode glyph issues on Android/iOS)
-local function buildPSIcon(parent, shape)
-    local holder = Instance.new("Frame")
-    holder.BackgroundTransparency = 1
-    holder.Size = UDim2.new(1, 0, 1, 0)
-    holder.Visible = false
-    holder.ZIndex = 4
-    holder.Parent = parent
-
-    local bars = {}
-    local strokes = {}
-
-    if shape == "CROSS" then
-        bars[1] = createVectorBar(holder, 11, 2, 0, 0, 45)
-        bars[2] = createVectorBar(holder, 11, 2, 0, 0, -45)
-    elseif shape == "CIRCLE" then
-        local ring = Instance.new("Frame")
-        ring.AnchorPoint = Vector2.new(0.5, 0.5)
-        ring.Position = UDim2.new(0.5, 0, 0.5, 0)
-        ring.Size = UDim2.new(0, 10, 0, 10)
-        ring.BackgroundTransparency = 1
-        ring.ZIndex = 4
-        addCorner(ring, 0, true)
-        strokes[1] = addStroke(ring, THEME.BtnIdleText, 1.8)
-        ring.Parent = holder
-    elseif shape == "SQUARE" then
-        local box = Instance.new("Frame")
-        box.AnchorPoint = Vector2.new(0.5, 0.5)
-        box.Position = UDim2.new(0.5, 0, 0.5, 0)
-        box.Size = UDim2.new(0, 9, 0, 9)
-        box.BackgroundTransparency = 1
-        box.ZIndex = 4
-        addCorner(box, 1, false)
-        strokes[1] = addStroke(box, THEME.BtnIdleText, 1.8)
-        box.Parent = holder
-    elseif shape == "TRIANGLE" then
-        bars[1] = createVectorBar(holder, 10, 2, 0, 3, 0)
-        bars[2] = createVectorBar(holder, 9, 2, -2, -1, -60)
-        bars[3] = createVectorBar(holder, 9, 2, 2, -1, 60)
-    end
-
-    return {
-        container = holder,
-        bars = bars,
-        strokes = strokes,
-    }
 end
 
 local function tintVectorIcon(icon, color)
@@ -336,6 +203,76 @@ local function tintVectorIcon(icon, color)
     end
 end
 
+-- Crisp vector D-Pad chevrons (zero Unicode font issues)
+local function buildChevronIcon(parent, dir)
+    local holder = Instance.new("Frame")
+    holder.BackgroundTransparency = 1
+    holder.Size = UDim2.new(1, 0, 1, 0)
+    holder.ZIndex = 4
+    holder.Parent = parent
+
+    local bars = {}
+    if dir == "UP" then
+        bars[1] = makeBar(holder, 6, 1.8, -2, 0, -45)
+        bars[2] = makeBar(holder, 6, 1.8, 2, 0, 45)
+    elseif dir == "DOWN" then
+        bars[1] = makeBar(holder, 6, 1.8, -2, 0, 45)
+        bars[2] = makeBar(holder, 6, 1.8, 2, 0, -45)
+    elseif dir == "LEFT" then
+        bars[1] = makeBar(holder, 6, 1.8, 0, -2, -45)
+        bars[2] = makeBar(holder, 6, 1.8, 0, 2, 45)
+    elseif dir == "RIGHT" then
+        bars[1] = makeBar(holder, 6, 1.8, 0, -2, 45)
+        bars[2] = makeBar(holder, 6, 1.8, 0, 2, -45)
+    end
+
+    return { container = holder, bars = bars, strokes = {} }
+end
+
+-- Crisp vector PlayStation face symbols
+local function buildPSIcon(parent, shape)
+    local holder = Instance.new("Frame")
+    holder.BackgroundTransparency = 1
+    holder.Size = UDim2.new(1, 0, 1, 0)
+    holder.Visible = false
+    holder.ZIndex = 4
+    holder.Parent = parent
+
+    local bars = {}
+    local strokes = {}
+
+    if shape == "CROSS" then
+        bars[1] = makeBar(holder, 10, 1.8, 0, 0, 45)
+        bars[2] = makeBar(holder, 10, 1.8, 0, 0, -45)
+    elseif shape == "CIRCLE" then
+        local ring = Instance.new("Frame")
+        ring.AnchorPoint = Vector2.new(0.5, 0.5)
+        ring.Position = UDim2.new(0.5, 0, 0.5, 0)
+        ring.Size = UDim2.new(0, 9, 0, 9)
+        ring.BackgroundTransparency = 1
+        ring.ZIndex = 4
+        addCorner(ring, 0, true)
+        strokes[1] = addStroke(ring, THEME.FgSecondary, 1.6)
+        ring.Parent = holder
+    elseif shape == "SQUARE" then
+        local box = Instance.new("Frame")
+        box.AnchorPoint = Vector2.new(0.5, 0.5)
+        box.Position = UDim2.new(0.5, 0, 0.5, 0)
+        box.Size = UDim2.new(0, 8, 0, 8)
+        box.BackgroundTransparency = 1
+        box.ZIndex = 4
+        addCorner(box, 1, false)
+        strokes[1] = addStroke(box, THEME.FgSecondary, 1.6)
+        box.Parent = holder
+    elseif shape == "TRIANGLE" then
+        bars[1] = makeBar(holder, 9, 1.6, 0, 3, 0)
+        bars[2] = makeBar(holder, 8.5, 1.6, -2, -1, -60)
+        bars[3] = makeBar(holder, 8.5, 1.6, 2, -1, 60)
+    end
+
+    return { container = holder, bars = bars, strokes = strokes }
+end
+
 -- State
 local connections = {}
 local destroyed = false
@@ -343,21 +280,21 @@ local currentLayout = CONFIG.DEFAULT_LAYOUT
 local currentScaleIndex = CONFIG.DEFAULT_SCALE_INDEX
 local isLocked = false
 local isMinimized = false
+local isDockOpen = false
 local activeGamepad = nil
 local connectedPads = {}
 
 local elapsed = 0
 local isAnimating = false
-local readoutDirty = true
-local panelGlowAlpha = 0
+local miniDotAlpha = 0
 
--- Widget registries
-local buttonWidgets = {} -- [Enum.KeyCode] = widget table
-local triggerWidgets = {} -- [Enum.KeyCode] = trigger widget table
-local stickWidgets = {} -- [Enum.KeyCode] = stick widget table
-local faceWidgets = {} -- list of face widgets with PS icons
+local buttonWidgets = {}
+local triggerWidgets = {}
+local stickWidgets = {}
+local faceWidgets = {}
 
--- Build Root ScreenGui
+-- === ROOT SCREENGUI & MAIN MATTE PANEL (264x120) ===
+
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = CONFIG.GUI_NAME
 screenGui.ResetOnSpawn = false
@@ -368,123 +305,237 @@ screenGui.IgnoreGuiInset = false
 local mainFrame = Instance.new("Frame")
 mainFrame.Name = "MainFrame"
 mainFrame.Size = UDim2.new(0, CONFIG.BASE_WIDTH, 0, CONFIG.BASE_HEIGHT)
-mainFrame.Position = UDim2.new(0, 20, 0, 14)
-mainFrame.BackgroundColor3 = THEME.PanelBg
+mainFrame.Position = UDim2.new(0, 20, 0, 12)
+mainFrame.BackgroundColor3 = THEME.Surface0
 mainFrame.BackgroundTransparency = CONFIG.PANEL_TRANSPARENCY
 mainFrame.BorderSizePixel = 0
 mainFrame.Active = true
 mainFrame.Parent = screenGui
 
-local uiScale = Instance.new("UIScale")
-uiScale.Scale = CONFIG.SCALES[currentScaleIndex]
-uiScale.Parent = mainFrame
+local mainScale = Instance.new("UIScale")
+mainScale.Scale = CONFIG.SCALES[currentScaleIndex]
+mainScale.Parent = mainFrame
 
-addCorner(mainFrame, 13, false)
-local mainStroke = addStroke(mainFrame, THEME.PanelStroke, 1.3)
+local mainCorner = addCorner(mainFrame, 16, false)
+addStroke(mainFrame, THEME.Hairline, 1)
 
--- Header Bar
-local headerBar = Instance.new("Frame")
-headerBar.Name = "HeaderBar"
-headerBar.Size = UDim2.new(1, 0, 0, 28)
-headerBar.BackgroundTransparency = 1
-headerBar.Parent = mainFrame
+-- Full Controller Container
+local padBody = Instance.new("Frame")
+padBody.Name = "PadBody"
+padBody.Size = UDim2.new(1, 0, 1, 0)
+padBody.BackgroundTransparency = 1
+padBody.Parent = mainFrame
 
-local statusDot = Instance.new("Frame")
-statusDot.Name = "StatusDot"
-statusDot.AnchorPoint = Vector2.new(0, 0.5)
-statusDot.Position = UDim2.new(0, 11, 0.5, 0)
-statusDot.Size = UDim2.new(0, 7, 0, 7)
-statusDot.BackgroundColor3 = THEME.DotDisconnected
-statusDot.BorderSizePixel = 0
-addCorner(statusDot, 0, true)
-statusDot.Parent = headerBar
+-- Quiet 3-dot Settings Trigger tucked cleanly in the top-center notch (122, 12)
+local settingsBtn = Instance.new("TextButton")
+settingsBtn.Name = "SettingsBtn"
+settingsBtn.Position = UDim2.new(0, 122, 0, 12)
+settingsBtn.Size = UDim2.new(0, 20, 0, 20)
+settingsBtn.AutoButtonColor = false
+settingsBtn.BackgroundColor3 = THEME.Surface2
+settingsBtn.BackgroundTransparency = 1
+settingsBtn.BorderSizePixel = 0
+settingsBtn.Text = ""
+settingsBtn.ZIndex = 6
+addCorner(settingsBtn, 6, false)
+settingsBtn.Parent = padBody
 
-local titleLabel = Instance.new("TextLabel")
-titleLabel.Name = "TitleLabel"
-titleLabel.BackgroundTransparency = 1
-titleLabel.Position = UDim2.new(0, 23, 0, 0)
-titleLabel.Size = UDim2.new(0, 126, 1, 0)
-titleLabel.Font = FONT_BOLD
-titleLabel.TextSize = 10
-titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-titleLabel.TextTruncate = Enum.TextTruncate.AtEnd
-titleLabel.TextColor3 = THEME.TitleText
-titleLabel.Text = "CONTROLLER"
-titleLabel.Parent = headerBar
-
-local function makeHeaderBtn(name, text, width, rightOffset, isClose)
-    local btn = Instance.new("TextButton")
-    btn.Name = name
-    btn.AnchorPoint = Vector2.new(1, 0.5)
-    btn.Position = UDim2.new(1, rightOffset, 0.5, 0)
-    btn.Size = UDim2.new(0, width, 0, 18)
-    btn.AutoButtonColor = false
-    btn.BackgroundColor3 = isClose and THEME.CloseBg or THEME.HeaderBtnBg
-    btn.BorderSizePixel = 0
-    btn.Font = FONT_BOLD
-    btn.TextSize = 9
-    btn.TextColor3 = isClose and THEME.CloseText or THEME.HeaderBtnText
-    btn.Text = text
-    btn.ZIndex = 5
-    addCorner(btn, 5, false)
-    local stroke = addStroke(btn, isClose and THEME.CloseStroke or THEME.HeaderBtnStroke, 1)
-    btn.Parent = headerBar
-    return btn, stroke
+local settingsDots = {}
+for i = 1, 3 do
+    local d = Instance.new("Frame")
+    d.AnchorPoint = Vector2.new(0.5, 0.5)
+    d.Position = UDim2.new(0.5, (i - 2) * 5, 0.5, 0)
+    d.Size = UDim2.new(0, 3, 0, 3)
+    d.BackgroundColor3 = THEME.FgMuted
+    d.BorderSizePixel = 0
+    d.ZIndex = 7
+    addCorner(d, 0, true)
+    d.Parent = settingsBtn
+    settingsDots[i] = d
 end
 
-local closeBtn = makeHeaderBtn("CloseBtn", "X", 18, -8, true)
-local minBtn = makeHeaderBtn("MinBtn", "-", 18, -30, false)
-local lockBtn, lockStroke = makeHeaderBtn("LockBtn", "DRAG", 32, -52, false)
-local scaleBtn = makeHeaderBtn("ScaleBtn", CONFIG.SCALE_LABELS[currentScaleIndex], 30, -88, false)
-local layoutBtn = makeHeaderBtn("LayoutBtn", currentLayout, 34, -122, false)
+-- Minimized Compact Pill View (52x24: live RGB activity dot + crisp '+' expand symbol)
+local miniBar = Instance.new("Frame")
+miniBar.Name = "MiniBar"
+miniBar.Size = UDim2.new(1, 0, 1, 0)
+miniBar.BackgroundTransparency = 1
+miniBar.Visible = false
+miniBar.Parent = mainFrame
 
-local divider = Instance.new("Frame")
-divider.Name = "Divider"
-divider.Position = UDim2.new(0, 10, 0, 28)
-divider.Size = UDim2.new(1, -20, 0, 1)
-divider.BackgroundColor3 = THEME.Divider
-divider.BorderSizePixel = 0
-divider.Parent = mainFrame
+local miniDot = Instance.new("Frame")
+miniDot.Name = "MiniDot"
+miniDot.AnchorPoint = Vector2.new(0, 0.5)
+miniDot.Position = UDim2.new(0, 10, 0.5, 0)
+miniDot.Size = UDim2.new(0, 8, 0, 8)
+miniDot.BackgroundColor3 = THEME.DotIdle
+miniDot.BorderSizePixel = 0
+miniDot.ZIndex = 4
+addCorner(miniDot, 0, true)
+miniDot.Parent = miniBar
 
--- Body Container
-local body = Instance.new("Frame")
-body.Name = "Body"
-body.Position = UDim2.new(0, 0, 0, 29)
-body.Size = UDim2.new(1, 0, 1, -29)
-body.BackgroundTransparency = 1
-body.Parent = mainFrame
+local expandBtn = Instance.new("TextButton")
+expandBtn.Name = "ExpandBtn"
+expandBtn.AnchorPoint = Vector2.new(1, 0.5)
+expandBtn.Position = UDim2.new(1, -4, 0.5, 0)
+expandBtn.Size = UDim2.new(0, 20, 0, 20)
+expandBtn.AutoButtonColor = false
+expandBtn.BackgroundTransparency = 1
+expandBtn.Text = ""
+expandBtn.ZIndex = 6
+expandBtn.Parent = miniBar
 
--- Button factory (digital buttons, bumpers, menu, D-Pad, face buttons)
+makeBar(expandBtn, 8, 1.6, 0, 0, 0, THEME.FgSecondary, 7)
+makeBar(expandBtn, 8, 1.6, 0, 0, 90, THEME.FgSecondary, 7)
+
+-- === SYMBOL-ONLY FLOATING SETTINGS DOCK (144x32, 5 pure vector icons) ===
+
+local settingsDock = Instance.new("Frame")
+settingsDock.Name = "SettingsDock"
+settingsDock.Size = UDim2.new(0, CONFIG.DOCK_WIDTH, 0, CONFIG.DOCK_HEIGHT)
+settingsDock.Position = UDim2.new(0, 20, 0, 12)
+settingsDock.BackgroundColor3 = THEME.Surface0
+settingsDock.BackgroundTransparency = 0.08
+settingsDock.BorderSizePixel = 0
+settingsDock.Visible = false
+settingsDock.Active = true
+settingsDock.ZIndex = 20
+settingsDock.Parent = screenGui
+
+local dockScale = Instance.new("UIScale")
+dockScale.Scale = CONFIG.SCALES[currentScaleIndex]
+dockScale.Parent = settingsDock
+
+addCorner(settingsDock, 10, false)
+addStroke(settingsDock, THEME.Hairline, 1)
+
+local function makeDockBtn(name, index)
+    local btn = Instance.new("TextButton")
+    btn.Name = name
+    btn.Position = UDim2.new(0, 4 + (index - 1) * 28, 0, 4)
+    btn.Size = UDim2.new(0, 24, 0, 24)
+    btn.AutoButtonColor = false
+    btn.BackgroundColor3 = THEME.Surface3
+    btn.BackgroundTransparency = 1
+    btn.BorderSizePixel = 0
+    btn.Text = ""
+    btn.ZIndex = 21
+    addCorner(btn, 6, false)
+    btn.Parent = settingsDock
+    return btn
+end
+
+-- 1. Layout Symbol Button (Xbox sphere-X <-> PlayStation triangle)
+local layoutBtn = makeDockBtn("LayoutBtn", 1)
+
+local xboxGlyph = Instance.new("Frame")
+xboxGlyph.BackgroundTransparency = 1
+xboxGlyph.Size = UDim2.new(1, 0, 1, 0)
+xboxGlyph.ZIndex = 22
+xboxGlyph.Parent = layoutBtn
+do
+    local ring = Instance.new("Frame")
+    ring.AnchorPoint = Vector2.new(0.5, 0.5)
+    ring.Position = UDim2.new(0.5, 0, 0.5, 0)
+    ring.Size = UDim2.new(0, 12, 0, 12)
+    ring.BackgroundTransparency = 1
+    ring.ZIndex = 22
+    addCorner(ring, 0, true)
+    addStroke(ring, THEME.FgSecondary, 1.4)
+    ring.Parent = xboxGlyph
+    makeBar(xboxGlyph, 8, 1.5, 0, 0, 45, THEME.FgSecondary, 23)
+    makeBar(xboxGlyph, 8, 1.5, 0, 0, -45, THEME.FgSecondary, 23)
+end
+
+local psGlyph = Instance.new("Frame")
+psGlyph.BackgroundTransparency = 1
+psGlyph.Size = UDim2.new(1, 0, 1, 0)
+psGlyph.Visible = false
+psGlyph.ZIndex = 22
+psGlyph.Parent = layoutBtn
+makeBar(psGlyph, 10, 1.6, 0, 4, 0, THEME.FgSecondary, 23)
+makeBar(psGlyph, 9.5, 1.6, -2, 0, -60, THEME.FgSecondary, 23)
+makeBar(psGlyph, 9.5, 1.6, 2, 0, 60, THEME.FgSecondary, 23)
+
+-- 2. Scale Symbol Button (diagonal resize icon + 3 micro step dots)
+local scaleBtn = makeDockBtn("ScaleBtn", 2)
+do
+    -- Diagonal shaft & two subtle corner arrowheads
+    makeBar(scaleBtn, 10, 1.5, 0, -2, -45, THEME.FgSecondary, 22)
+    makeBar(scaleBtn, 5, 1.5, 2, -5, 0, THEME.FgSecondary, 22)
+    makeBar(scaleBtn, 1.5, 5, 4, -3, 0, THEME.FgSecondary, 22)
+    makeBar(scaleBtn, 5, 1.5, -2, 1, 0, THEME.FgSecondary, 22)
+    makeBar(scaleBtn, 1.5, 5, -4, -1, 0, THEME.FgSecondary, 22)
+end
+
+local scaleStepDots = {}
+for i = 1, 3 do
+    local dot = Instance.new("Frame")
+    dot.AnchorPoint = Vector2.new(0.5, 0.5)
+    dot.Position = UDim2.new(0.5, (i - 2) * 4, 1, -3)
+    dot.Size = UDim2.new(0, 2, 0, 2)
+    dot.BackgroundColor3 = THEME.FgMuted
+    dot.BorderSizePixel = 0
+    dot.ZIndex = 23
+    addCorner(dot, 0, true)
+    dot.Parent = scaleBtn
+    scaleStepDots[i] = dot
+end
+
+-- 3. Lock Drag Symbol Button (vector padlock: open shackle <-> closed shackle)
+local lockBtn = makeDockBtn("LockBtn", 3)
+local lockShackle = Instance.new("Frame")
+lockShackle.AnchorPoint = Vector2.new(0.5, 0.5)
+lockShackle.Position = UDim2.new(0.5, 2, 0.5, -4)
+lockShackle.Size = UDim2.new(0, 6, 0, 6)
+lockShackle.BackgroundTransparency = 1
+lockShackle.ZIndex = 22
+addCorner(lockShackle, 0, true)
+local lockShackleStroke = addStroke(lockShackle, THEME.FgSecondary, 1.5)
+lockShackle.Parent = lockBtn
+
+local lockBody = Instance.new("Frame")
+lockBody.AnchorPoint = Vector2.new(0.5, 0.5)
+lockBody.Position = UDim2.new(0.5, 0, 0.5, 2)
+lockBody.Size = UDim2.new(0, 10, 0, 7)
+lockBody.BackgroundColor3 = THEME.FgSecondary
+lockBody.BorderSizePixel = 0
+lockBody.ZIndex = 23
+addCorner(lockBody, 2, false)
+lockBody.Parent = lockBtn
+
+-- 4. Minimize Symbol Button (crisp horizontal bar)
+local minBtn = makeDockBtn("MinBtn", 4)
+makeBar(minBtn, 10, 1.8, 0, 0, 0, THEME.FgSecondary, 22)
+
+-- 5. Close Symbol Button (crisp vector X)
+local closeBtn = makeDockBtn("CloseBtn", 5)
+makeBar(closeBtn, 10, 1.7, 0, 0, 45, THEME.CloseFg, 22)
+makeBar(closeBtn, 10, 1.7, 0, 0, -45, THEME.CloseFg, 22)
+
+-- === GAMEPAD ELEMENT FACTORIES ===
+
 local function createPadButton(keyCode, x, y, w, h, radius, isPill, opts)
     opts = opts or {}
     local frame = Instance.new("Frame")
     frame.Name = keyCode.Name
     frame.Position = UDim2.new(0, x, 0, y)
     frame.Size = UDim2.new(0, w, 0, h)
-    frame.BackgroundColor3 = THEME.BtnIdleBg
+    frame.BackgroundColor3 = THEME.Surface2
     frame.BorderSizePixel = 0
     frame.ZIndex = 2
     addCorner(frame, radius or 6, isPill)
-    local stroke = addStroke(frame, THEME.BtnIdleStroke, 1.2)
-    frame.Parent = body
+    local stroke = addStroke(frame, THEME.Rim, 1)
+    frame.Parent = padBody
 
     local label = nil
     if not opts.noText then
-        local txt = DISPLAY_NAMES[currentLayout][keyCode].btn
-        label = createText(frame, txt, opts.textSize or 10, FONT_BOLD, THEME.BtnIdleText, 3)
+        local txt = LABELS[currentLayout][keyCode] or ""
+        label = createText(frame, txt, opts.textSize or 10, THEME.FgSecondary, 3)
     end
 
-    local icon = nil
-    if opts.chevronDir then
-        icon = buildChevronIcon(frame, opts.chevronDir)
-    end
+    local icon = opts.chevronDir and buildChevronIcon(frame, opts.chevronDir) or nil
+    local psIcon = opts.psShape and buildPSIcon(frame, opts.psShape) or nil
 
-    local psIcon = nil
-    if opts.psShape then
-        psIcon = buildPSIcon(frame, opts.psShape)
-    end
-
-    -- Spatial phase across controller width for smooth horizontal rainbow wave
     local phase = ((x + w * 0.5) / CONFIG.BASE_WIDTH) * 0.65
 
     local widget = {
@@ -506,34 +557,31 @@ local function createPadButton(keyCode, x, y, w, h, radius, isPill, opts)
     return widget
 end
 
--- Analog Trigger factory (L2 / R2 with pressure gauge fill)
 local function createTriggerButton(keyCode, x, y, w, h)
     local frame = Instance.new("Frame")
     frame.Name = keyCode.Name
     frame.Position = UDim2.new(0, x, 0, y)
     frame.Size = UDim2.new(0, w, 0, h)
-    frame.BackgroundColor3 = THEME.BtnIdleBg
+    frame.BackgroundColor3 = THEME.Surface2
     frame.BorderSizePixel = 0
     frame.ClipsDescendants = true
     frame.ZIndex = 2
     addCorner(frame, 6, false)
-    local stroke = addStroke(frame, THEME.BtnIdleStroke, 1.2)
-    frame.Parent = body
+    local stroke = addStroke(frame, THEME.Rim, 1)
+    frame.Parent = padBody
 
     local fill = Instance.new("Frame")
     fill.Name = "Fill"
     fill.AnchorPoint = Vector2.new(0, 1)
     fill.Position = UDim2.new(0, 0, 1, 0)
     fill.Size = UDim2.new(1, 0, 0, 0)
-    fill.BackgroundColor3 = THEME.BtnIdleBg
-    fill.BackgroundTransparency = 0.08
+    fill.BackgroundColor3 = THEME.Surface2
+    fill.BackgroundTransparency = 0.06
     fill.BorderSizePixel = 0
     fill.ZIndex = 2
     fill.Parent = frame
 
-    local txt = DISPLAY_NAMES[currentLayout][keyCode].btn
-    local label = createText(frame, txt, 10, FONT_BOLD, THEME.BtnIdleText, 3)
-
+    local label = createText(frame, LABELS[currentLayout][keyCode] or "", 10, THEME.FgSecondary, 3)
     local phase = ((x + w * 0.5) / CONFIG.BASE_WIDTH) * 0.65
 
     local widget = {
@@ -547,7 +595,6 @@ local function createTriggerButton(keyCode, x, y, w, h)
         isAnalogHardware = false,
         analogValue = 0,
         displayFill = 0,
-        lastPct = 0,
         alpha = 0,
     }
 
@@ -555,53 +602,33 @@ local function createTriggerButton(keyCode, x, y, w, h)
     return widget
 end
 
--- Analog Thumbstick factory (Thumbstick1/2 + L3/R3 click)
 local function createThumbstick(stickKey, clickKey, x, y, size)
     local well = Instance.new("Frame")
     well.Name = stickKey.Name
     well.Position = UDim2.new(0, x, 0, y)
     well.Size = UDim2.new(0, size, 0, size)
-    well.BackgroundColor3 = THEME.StickWellBg
+    well.BackgroundColor3 = THEME.Surface1
     well.BorderSizePixel = 0
     well.ZIndex = 2
     addCorner(well, 0, true)
-    local wellStroke = addStroke(well, THEME.StickWellStroke, 1.3)
-    well.Parent = body
-
-    -- Subtle inner crosshair
-    local hLine = Instance.new("Frame")
-    hLine.AnchorPoint = Vector2.new(0.5, 0.5)
-    hLine.Position = UDim2.new(0.5, 0, 0.5, 0)
-    hLine.Size = UDim2.new(0, size - 14, 0, 1)
-    hLine.BackgroundColor3 = THEME.StickWellLine
-    hLine.BorderSizePixel = 0
-    hLine.ZIndex = 2
-    hLine.Parent = well
-
-    local vLine = Instance.new("Frame")
-    vLine.AnchorPoint = Vector2.new(0.5, 0.5)
-    vLine.Position = UDim2.new(0.5, 0, 0.5, 0)
-    vLine.Size = UDim2.new(0, 1, 0, size - 14)
-    vLine.BackgroundColor3 = THEME.StickWellLine
-    vLine.BorderSizePixel = 0
-    vLine.ZIndex = 2
-    vLine.Parent = well
+    local wellStroke = addStroke(well, THEME.Hairline, 1)
+    well.Parent = padBody
 
     local knob = Instance.new("Frame")
     knob.Name = "Knob"
     knob.AnchorPoint = Vector2.new(0.5, 0.5)
     knob.Position = UDim2.new(0.5, 0, 0.5, 0)
-    knob.Size = UDim2.new(0, 24, 0, 24)
-    knob.BackgroundColor3 = THEME.StickKnobBg
+    knob.Size = UDim2.new(0, 20, 0, 20)
+    knob.BackgroundColor3 = THEME.Surface3
     knob.BorderSizePixel = 0
     knob.ZIndex = 4
     addCorner(knob, 0, true)
-    local knobStroke = addStroke(knob, THEME.StickKnobStroke, 1.3)
+    local knobStroke = addStroke(knob, THEME.Rim, 1)
     knob.Parent = well
 
-    local baseText = DISPLAY_NAMES[currentLayout][stickKey].btn
-    local clickText = DISPLAY_NAMES[currentLayout][clickKey].btn
-    local label = createText(knob, baseText, 9, FONT_BOLD, THEME.BtnIdleText, 5)
+    local baseText = LABELS[currentLayout][stickKey]
+    local clickText = LABELS[currentLayout][clickKey]
+    local label = createText(knob, baseText, 9, THEME.FgSecondary, 5)
 
     local phase = ((x + size * 0.5) / CONFIG.BASE_WIDTH) * 0.65
 
@@ -615,7 +642,7 @@ local function createThumbstick(stickKey, clickKey, x, y, size)
         label = label,
         baseText = baseText,
         clickText = clickText,
-        maxRadius = 11,
+        maxRadius = 10,
         phase = phase,
         rawX = 0,
         rawY = 0,
@@ -628,69 +655,44 @@ local function createThumbstick(stickKey, clickKey, x, y, size)
     return widget
 end
 
--- === BUILD CONTROLLER LAYOUT ===
+-- === BUILD CLEAN 4PX-GRID CONTROLLER DECK (264x120, 12px uniform margin) ===
 
--- 1. Shoulders (L2, L1, R1, R2)
-createTriggerButton(Enum.KeyCode.ButtonL2, 14, 6, 58, 21)
-createPadButton(Enum.KeyCode.ButtonL1, 77, 7, 48, 19, 6, false, { textSize = 10 })
-createPadButton(Enum.KeyCode.ButtonR1, 183, 7, 48, 19, 6, false, { textSize = 10 })
-createTriggerButton(Enum.KeyCode.ButtonR2, 236, 6, 58, 21)
+-- 1. Shoulders (aligned on Y=12, uniform 20px height)
+createTriggerButton(Enum.KeyCode.ButtonL2, 12, 12, 48, 20)
+createPadButton(Enum.KeyCode.ButtonL1, 64, 12, 40, 20, 6, false, { textSize = 10 })
+createPadButton(Enum.KeyCode.ButtonR1, 160, 12, 40, 20, 6, false, { textSize = 10 })
+createTriggerButton(Enum.KeyCode.ButtonR2, 204, 12, 48, 20)
 
--- 2. Center Menu Buttons (Select / Start)
-createPadButton(Enum.KeyCode.ButtonSelect, 127, 35, 24, 14, 0, true, { textSize = 8 })
-createPadButton(Enum.KeyCode.ButtonStart, 157, 35, 24, 14, 0, true, { textSize = 8 })
+-- 2. Center Select & Start (clean minimal hardware pills, no cramped text)
+createPadButton(Enum.KeyCode.ButtonSelect, 112, 44, 16, 8, 0, true, { noText = true })
+createPadButton(Enum.KeyCode.ButtonStart, 136, 44, 16, 8, 0, true, { noText = true })
 
--- 3. D-Pad Cross (center hub + 4 directional keys)
+-- 3. D-Pad Cross (X: 12..72, Y: 48..108)
 local dpadHub = Instance.new("Frame")
 dpadHub.Name = "DPadHub"
-dpadHub.Position = UDim2.new(0, 37, 0, 60)
+dpadHub.Position = UDim2.new(0, 32, 0, 68)
 dpadHub.Size = UDim2.new(0, 20, 0, 20)
-dpadHub.BackgroundColor3 = THEME.DpadCenterBg
+dpadHub.BackgroundColor3 = THEME.Surface2
 dpadHub.BorderSizePixel = 0
 dpadHub.ZIndex = 1
-dpadHub.Parent = body
+dpadHub.Parent = padBody
 
-createPadButton(Enum.KeyCode.DPadUp,    37, 40, 20, 20, 5, false, { noText = true, chevronDir = "UP" })
-createPadButton(Enum.KeyCode.DPadDown,  37, 80, 20, 20, 5, false, { noText = true, chevronDir = "DOWN" })
-createPadButton(Enum.KeyCode.DPadLeft,  17, 60, 20, 20, 5, false, { noText = true, chevronDir = "LEFT" })
-createPadButton(Enum.KeyCode.DPadRight, 57, 60, 20, 20, 5, false, { noText = true, chevronDir = "RIGHT" })
+createPadButton(Enum.KeyCode.DPadUp,    32, 48, 20, 20, 4, false, { noText = true, chevronDir = "UP" })
+createPadButton(Enum.KeyCode.DPadDown,  32, 88, 20, 20, 4, false, { noText = true, chevronDir = "DOWN" })
+createPadButton(Enum.KeyCode.DPadLeft,  12, 68, 20, 20, 4, false, { noText = true, chevronDir = "LEFT" })
+createPadButton(Enum.KeyCode.DPadRight, 52, 68, 20, 20, 4, false, { noText = true, chevronDir = "RIGHT" })
 
--- 4. Analog Sticks (Left & Right, symmetrical)
-createThumbstick(Enum.KeyCode.Thumbstick1, Enum.KeyCode.ButtonL3, 92, 55, 50)
-createThumbstick(Enum.KeyCode.Thumbstick2, Enum.KeyCode.ButtonR3, 166, 55, 50)
+-- 4. Analog Sticks (symmetrical 44x44 wells, bottom aligned at Y=108)
+createThumbstick(Enum.KeyCode.Thumbstick1, Enum.KeyCode.ButtonL3, 84, 64, 44)
+createThumbstick(Enum.KeyCode.Thumbstick2, Enum.KeyCode.ButtonR3, 136, 64, 44)
 
--- 5. Face Buttons Diamond (Y / X / B / A or PS Shapes)
-createPadButton(Enum.KeyCode.ButtonY, 250, 38, 22, 22, 0, true, { textSize = 10, psShape = "TRIANGLE" })
-createPadButton(Enum.KeyCode.ButtonA, 250, 80, 22, 22, 0, true, { textSize = 10, psShape = "CROSS" })
-createPadButton(Enum.KeyCode.ButtonX, 229, 59, 22, 22, 0, true, { textSize = 10, psShape = "SQUARE" })
-createPadButton(Enum.KeyCode.ButtonB, 271, 59, 22, 22, 0, true, { textSize = 10, psShape = "CIRCLE" })
+-- 5. Face Buttons Diamond (X: 192..252, Y: 48..108, exact mirror of D-Pad)
+createPadButton(Enum.KeyCode.ButtonY, 212, 48, 20, 20, 0, true, { textSize = 10, psShape = "TRIANGLE" })
+createPadButton(Enum.KeyCode.ButtonA, 212, 88, 20, 20, 0, true, { textSize = 10, psShape = "CROSS" })
+createPadButton(Enum.KeyCode.ButtonX, 192, 68, 20, 20, 0, true, { textSize = 10, psShape = "SQUARE" })
+createPadButton(Enum.KeyCode.ButtonB, 232, 68, 20, 20, 0, true, { textSize = 10, psShape = "CIRCLE" })
 
--- 6. Bottom Live Input Readout Pill
-local readoutFrame = Instance.new("Frame")
-readoutFrame.Name = "ReadoutFrame"
-readoutFrame.Position = UDim2.new(0, 12, 0, 116)
-readoutFrame.Size = UDim2.new(1, -24, 0, 23)
-readoutFrame.BackgroundColor3 = THEME.ReadoutBg
-readoutFrame.BorderSizePixel = 0
-readoutFrame.ZIndex = 2
-addCorner(readoutFrame, 7, false)
-local readoutStroke = addStroke(readoutFrame, THEME.ReadoutStroke, 1.1)
-readoutFrame.Parent = body
-
-local readoutLabel = Instance.new("TextLabel")
-readoutLabel.Name = "ReadoutLabel"
-readoutLabel.BackgroundTransparency = 1
-readoutLabel.Position = UDim2.new(0, 8, 0, 0)
-readoutLabel.Size = UDim2.new(1, -16, 1, 0)
-readoutLabel.Font = FONT_BOLD
-readoutLabel.TextSize = 10
-readoutLabel.TextColor3 = THEME.ReadoutIdle
-readoutLabel.TextTruncate = Enum.TextTruncate.AtEnd
-readoutLabel.Text = "READY  |  PRESS CONTROLLER"
-readoutLabel.ZIndex = 3
-readoutLabel.Parent = readoutFrame
-
--- === LAYOUT, VIEWPORT CLAMP & HEADER UPDATES ===
+-- === VIEWPORT CLAMPING, DOCK POSITIONING & UI SYNC ===
 
 local function getUsableViewport()
     local cam = workspace.CurrentCamera
@@ -702,60 +704,60 @@ local function getUsableViewport()
         topInset = Vector2.new(0, 36)
         bottomInset = Vector2.new(0, 0)
     end
-    local usableW = math.max(100, vp.X - topInset.X - bottomInset.X)
-    local usableH = math.max(100, vp.Y - topInset.Y - bottomInset.Y)
-    return usableW, usableH
+    return math.max(100, vp.X - topInset.X - bottomInset.X),
+        math.max(100, vp.Y - topInset.Y - bottomInset.Y)
 end
 
 local function getRenderedSize()
     local scale = CONFIG.SCALES[currentScaleIndex]
-    local h = isMinimized and CONFIG.MINIMIZED_HEIGHT or CONFIG.BASE_HEIGHT
-    return CONFIG.BASE_WIDTH * scale, h * scale
+    local w = isMinimized and CONFIG.MINI_WIDTH or CONFIG.BASE_WIDTH
+    local h = isMinimized and CONFIG.MINI_HEIGHT or CONFIG.BASE_HEIGHT
+    return w * scale, h * scale
 end
 
-local function clampPosition(x, y)
+local function syncDockPosition()
+    if not isDockOpen then
+        return
+    end
     local usableW, usableH = getUsableViewport()
-    local w, h = getRenderedSize()
+    local scale = CONFIG.SCALES[currentScaleIndex]
+    local mainW, mainH = getRenderedSize()
+    local dockW = CONFIG.DOCK_WIDTH * scale
+    local dockH = CONFIG.DOCK_HEIGHT * scale
+    local gap = 6 * scale
     local pad = CONFIG.EDGE_PADDING
-    local maxX = math.max(pad, usableW - w - pad)
-    local maxY = math.max(pad, usableH - h - pad)
-    return math.clamp(math.floor(x + 0.5), pad, maxX), math.clamp(math.floor(y + 0.5), pad, maxY)
+
+    local mx = mainFrame.Position.X.Offset
+    local my = mainFrame.Position.Y.Offset
+
+    -- Center horizontally over main card, clamped safely inside viewport
+    local dx = mx + (mainW - dockW) * 0.5
+    dx = math.clamp(math.floor(dx + 0.5), pad, math.max(pad, usableW - dockW - pad))
+
+    -- Prefer above the card; auto-flip below if near top edge
+    local dy = my - dockH - gap
+    if dy < pad then
+        dy = my + mainH + gap
+    end
+    dy = math.clamp(math.floor(dy + 0.5), pad, math.max(pad, usableH - dockH - pad))
+
+    settingsDock.Position = UDim2.new(0, dx, 0, dy)
 end
 
 local function setClampedPosition(x, y)
-    local cx, cy = clampPosition(x, y)
+    local usableW, usableH = getUsableViewport()
+    local w, h = getRenderedSize()
+    local pad = CONFIG.EDGE_PADDING
+    local cx = math.clamp(math.floor(x + 0.5), pad, math.max(pad, usableW - w - pad))
+    local cy = math.clamp(math.floor(y + 0.5), pad, math.max(pad, usableH - h - pad))
     mainFrame.Position = UDim2.new(0, cx, 0, cy)
+    syncDockPosition()
 end
 
 local function placeDefaultPosition()
     local usableW = getUsableViewport()
     local w = getRenderedSize()
     setClampedPosition((usableW - w) * 0.5, 12)
-end
-
-local function applyLayoutLabels()
-    local names = DISPLAY_NAMES[currentLayout]
-    layoutBtn.Text = currentLayout
-
-    for keyCode, w in pairs(buttonWidgets) do
-        if w.label then
-            w.label.Text = names[keyCode].btn
-        end
-    end
-    for keyCode, w in pairs(triggerWidgets) do
-        w.label.Text = names[keyCode].btn
-    end
-    for i = 1, #faceWidgets do
-        local fw = faceWidgets[i]
-        local isPS = (currentLayout == "PS")
-        if fw.label then
-            fw.label.Visible = not isPS
-        end
-        if fw.psIcon then
-            fw.psIcon.container.Visible = isPS
-        end
-    end
-    readoutDirty = true
 end
 
 local function hasAnyConnectedGamepad()
@@ -765,25 +767,55 @@ local function hasAnyConnectedGamepad()
     return false
 end
 
-local cachedActiveText = nil
+local function updateMiniDotIdle()
+    if miniDotAlpha <= 0.01 then
+        miniDot.BackgroundColor3 = hasAnyConnectedGamepad() and THEME.DotReady or THEME.DotIdle
+    end
+end
 
-local function updateConnectionHeader()
-    local showLiveInHeader = isMinimized and (cachedActiveText ~= nil)
-    if activeGamepad and GAMEPAD_SLOTS[activeGamepad] then
-        if not showLiveInHeader then
-            titleLabel.Text = "CONTROLLER  P" .. tostring(GAMEPAD_SLOTS[activeGamepad])
-            titleLabel.TextColor3 = THEME.TitleText
+local function setDockOpen(open)
+    isDockOpen = open and (not isMinimized)
+    settingsDock.Visible = isDockOpen
+    settingsBtn.BackgroundTransparency = isDockOpen and 0 or 1
+    local dotColor = isDockOpen and THEME.FgPrimary or THEME.FgMuted
+    for i = 1, #settingsDots do
+        settingsDots[i].BackgroundColor3 = dotColor
+    end
+    if isDockOpen then
+        syncDockPosition()
+    end
+end
+
+local function updateScaleDots()
+    for i = 1, #scaleStepDots do
+        scaleStepDots[i].BackgroundColor3 = (i <= currentScaleIndex) and THEME.FgPrimary or THEME.Hairline
+    end
+end
+
+local function applyLayoutLabels()
+    local names = LABELS[currentLayout]
+    local isPS = (currentLayout == "PS")
+
+    xboxGlyph.Visible = not isPS
+    psGlyph.Visible = isPS
+
+    for keyCode, w in pairs(buttonWidgets) do
+        if w.label and names[keyCode] ~= nil then
+            w.label.Text = names[keyCode]
         end
-        if panelGlowAlpha <= 0.01 then
-            statusDot.BackgroundColor3 = THEME.DotConnected
+    end
+    for keyCode, w in pairs(triggerWidgets) do
+        if names[keyCode] ~= nil then
+            w.label.Text = names[keyCode]
         end
-    else
-        if not showLiveInHeader then
-            titleLabel.Text = "CONTROLLER"
-            titleLabel.TextColor3 = THEME.TitleText
+    end
+    for i = 1, #faceWidgets do
+        local fw = faceWidgets[i]
+        if fw.label then
+            fw.label.Visible = not isPS
         end
-        if panelGlowAlpha <= 0.01 then
-            statusDot.BackgroundColor3 = THEME.DotDisconnected
+        if fw.psIcon then
+            fw.psIcon.container.Visible = isPS
         end
     end
 end
@@ -803,61 +835,9 @@ local function updateStickKnobTransform(sw)
         0.5,
         math.floor(-vy * sw.maxRadius + 0.5)
     )
-    local knobSize = sw.clicked and 26 or 24
+    local knobSize = sw.clicked and 22 or 20
     sw.knob.Size = UDim2.new(0, knobSize, 0, knobSize)
     sw.label.Text = sw.clicked and sw.clickText or sw.baseText
-end
-
-local function buildActiveReadoutText()
-    local names = DISPLAY_NAMES[currentLayout]
-    local parts = {}
-    local count = 0
-
-    for i = 1, #READOUT_ORDER do
-        local key = READOUT_ORDER[i]
-        local tw = triggerWidgets[key]
-        if tw then
-            local active = tw.digitalDown or (tw.analogValue > CONFIG.TRIGGER_THRESHOLD)
-            if active then
-                count = count + 1
-                local pct = math.floor(math.clamp(tw.analogValue, 0, 1) * 100 + 0.5)
-                if pct > 0 and pct < 100 then
-                    parts[count] = names[key].read .. " " .. tostring(pct) .. "%"
-                else
-                    parts[count] = names[key].read
-                end
-            end
-        else
-            local bw = buttonWidgets[key]
-            if bw and bw.pressed then
-                count = count + 1
-                parts[count] = names[key].read
-            else
-                local sw = stickWidgets[key]
-                if sw and sw.active then
-                    count = count + 1
-                    parts[count] = names[key].read
-                elseif key == Enum.KeyCode.ButtonL3 then
-                    local ls = stickWidgets[Enum.KeyCode.Thumbstick1]
-                    if ls and ls.clicked then
-                        count = count + 1
-                        parts[count] = names[key].read
-                    end
-                elseif key == Enum.KeyCode.ButtonR3 then
-                    local rs = stickWidgets[Enum.KeyCode.Thumbstick2]
-                    if rs and rs.clicked then
-                        count = count + 1
-                        parts[count] = names[key].read
-                    end
-                end
-            end
-        end
-    end
-
-    if count == 0 then
-        return nil
-    end
-    return table.concat(parts, " + ")
 end
 
 local function resetAllInputs()
@@ -867,7 +847,6 @@ local function resetAllInputs()
     for _, tw in pairs(triggerWidgets) do
         tw.digitalDown = false
         tw.analogValue = 0
-        tw.lastPct = 0
     end
     for _, sw in pairs(stickWidgets) do
         sw.rawX = 0
@@ -876,7 +855,6 @@ local function resetAllInputs()
         sw.clicked = false
         updateStickKnobTransform(sw)
     end
-    readoutDirty = true
     isAnimating = true
 end
 
@@ -892,7 +870,7 @@ local function ensureActiveGamepad(userInputType)
             resetAllInputs()
         end
         activeGamepad = userInputType
-        updateConnectionHeader()
+        updateMiniDotIdle()
     end
     return true
 end
@@ -904,7 +882,7 @@ local function handleGamepadInput(input, isEnd)
 
     local keyCode = input.KeyCode
 
-    -- 1. Triggers (L2 / R2 - supports both analog Position.Z and digital press)
+    -- 1. Triggers (L2 / R2 - supports both analog Position.Z and digital presses)
     local tw = triggerWidgets[keyCode]
     if tw then
         if isEnd then
@@ -922,11 +900,6 @@ local function handleGamepadInput(input, isEnd)
             end
             tw.analogValue = z
         end
-        local pct = math.floor(tw.analogValue * 100 + 0.5)
-        if pct ~= tw.lastPct or isEnd or input.UserInputState == Enum.UserInputState.Begin then
-            tw.lastPct = pct
-            readoutDirty = true
-        end
         if tw.digitalDown or tw.analogValue > CONFIG.TRIGGER_THRESHOLD then
             tw.alpha = 1
         end
@@ -934,10 +907,9 @@ local function handleGamepadInput(input, isEnd)
         return
     end
 
-    -- 2. Analog Thumbsticks (Thumbstick1 / Thumbstick2)
+    -- 2. Analog Thumbsticks
     local sw = stickWidgets[keyCode]
     if sw then
-        local wasActive = sw.active
         if isEnd then
             sw.rawX = 0
             sw.rawY = 0
@@ -951,9 +923,6 @@ local function handleGamepadInput(input, isEnd)
         updateStickKnobTransform(sw)
         if sw.active then
             sw.alpha = 1
-        end
-        if wasActive ~= sw.active then
-            readoutDirty = true
         end
         isAnimating = true
         return
@@ -972,14 +941,13 @@ local function handleGamepadInput(input, isEnd)
                 if nowClicked then
                     targetStick.alpha = 1
                 end
-                readoutDirty = true
                 isAnimating = true
             end
         end
         return
     end
 
-    -- 4. Standard Digital Buttons (A/B/X/Y, LB/RB, D-Pad, Select/Start)
+    -- 4. Standard Digital Buttons
     local bw = buttonWidgets[keyCode]
     if bw then
         local nowPressed = not isEnd
@@ -988,7 +956,6 @@ local function handleGamepadInput(input, isEnd)
             if nowPressed then
                 bw.alpha = 1
             end
-            readoutDirty = true
             isAnimating = true
         end
     end
@@ -1012,25 +979,22 @@ local function connect(signal, fn)
     return conn
 end
 
-local headerButtons = { closeBtn, minBtn, lockBtn, scaleBtn, layoutBtn }
-
-local function isOverHeaderButton(pos)
-    for i = 1, #headerButtons do
-        local b = headerButtons[i]
-        local ap = b.AbsolutePosition
-        local as = b.AbsoluteSize
-        if pos.X >= ap.X and pos.X <= (ap.X + as.X) and pos.Y >= ap.Y and pos.Y <= (ap.Y + as.Y) then
-            return true
-        end
+local function isOverWidget(widget, pos)
+    if not widget.Visible then
+        return false
     end
-    return false
+    local ap = widget.AbsolutePosition
+    local as = widget.AbsoluteSize
+    return pos.X >= ap.X and pos.X <= (ap.X + as.X) and pos.Y >= ap.Y and pos.Y <= (ap.Y + as.Y)
 end
 
-for i = 1, #headerButtons do
-    connect(headerButtons[i].InputBegan, function()
-        endDrag()
-    end)
-end
+connect(settingsBtn.InputBegan, function()
+    endDrag()
+end)
+
+connect(expandBtn.InputBegan, function()
+    endDrag()
+end)
 
 connect(mainFrame.InputBegan, function(input)
     if isLocked then
@@ -1038,7 +1002,8 @@ connect(mainFrame.InputBegan, function(input)
     end
     local ut = input.UserInputType
     if ut == Enum.UserInputType.MouseButton1 or ut == Enum.UserInputType.Touch then
-        if isOverHeaderButton(input.Position) then
+        if (not isMinimized and isOverWidget(settingsBtn, input.Position))
+            or (isMinimized and isOverWidget(expandBtn, input.Position)) then
             return
         end
         dragging = true
@@ -1049,7 +1014,7 @@ connect(mainFrame.InputBegan, function(input)
 end)
 
 connect(UserInputService.InputBegan, function(input, _gameProcessed)
-    -- Intentionally ignore gameProcessed for gamepad inputs so every physical press displays
+    -- Intentionally bypass gameProcessed for gamepads so every physical press displays
     if GAMEPAD_SLOTS[input.UserInputType] then
         handleGamepadInput(input, false)
     end
@@ -1097,7 +1062,7 @@ connect(UserInputService.GamepadConnected, function(gamepad)
         if not activeGamepad then
             activeGamepad = gamepad
         end
-        updateConnectionHeader()
+        updateMiniDotIdle()
     end
 end)
 
@@ -1112,7 +1077,7 @@ connect(UserInputService.GamepadDisconnected, function(gamepad)
                 break
             end
         end
-        updateConnectionHeader()
+        updateMiniDotIdle()
     end
 end)
 
@@ -1121,7 +1086,7 @@ connect(UserInputService.WindowFocusReleased, function()
     resetAllInputs()
 end)
 
--- Keep clamped when screen resizes or mobile rotates
+-- Keep clamped on screen resize / mobile rotation
 local cameraConn = nil
 local function bindCameraViewport()
     if cameraConn then
@@ -1142,7 +1107,7 @@ connect(workspace:GetPropertyChangedSignal("CurrentCamera"), function()
     setClampedPosition(mainFrame.Position.X.Offset, mainFrame.Position.Y.Offset)
 end)
 
--- === HEADER BUTTON INTERACTIONS ===
+-- === SYMBOL CONTROLS & CLEANUP ===
 
 local function destroyAll()
     if destroyed then
@@ -1174,6 +1139,10 @@ if type(ENV) == "table" then
     ENV._ControllerHUD_RGB_Cleanup = destroyAll
 end
 
+connect(settingsBtn.Activated, function()
+    setDockOpen(not isDockOpen)
+end)
+
 connect(layoutBtn.Activated, function()
     currentLayout = (currentLayout == "XBOX") and "PS" or "XBOX"
     applyLayoutLabels()
@@ -1183,8 +1152,9 @@ end)
 connect(scaleBtn.Activated, function()
     currentScaleIndex = (currentScaleIndex % #CONFIG.SCALES) + 1
     local newScale = CONFIG.SCALES[currentScaleIndex]
-    uiScale.Scale = newScale
-    scaleBtn.Text = CONFIG.SCALE_LABELS[currentScaleIndex]
+    mainScale.Scale = newScale
+    dockScale.Scale = newScale
+    updateScaleDots()
     setClampedPosition(mainFrame.Position.X.Offset, mainFrame.Position.Y.Offset)
 end)
 
@@ -1193,34 +1163,41 @@ connect(lockBtn.Activated, function()
     if isLocked then
         endDrag()
         mainFrame.Active = false
-        lockBtn.Text = "LOCK"
-        lockBtn.BackgroundColor3 = THEME.HeaderBtnLockBg
-        lockBtn.TextColor3 = THEME.HeaderBtnLock
-        lockStroke.Color = THEME.HeaderBtnLock
+        lockBtn.BackgroundTransparency = 0
+        lockShackle.Position = UDim2.new(0.5, 0, 0.5, -2)
+        lockShackleStroke.Color = THEME.FgPrimary
+        lockBody.BackgroundColor3 = THEME.FgPrimary
     else
         mainFrame.Active = true
-        lockBtn.Text = "DRAG"
-        lockBtn.BackgroundColor3 = THEME.HeaderBtnBg
-        lockBtn.TextColor3 = THEME.HeaderBtnText
-        lockStroke.Color = THEME.HeaderBtnStroke
+        lockBtn.BackgroundTransparency = 1
+        lockShackle.Position = UDim2.new(0.5, 2, 0.5, -4)
+        lockShackleStroke.Color = THEME.FgSecondary
+        lockBody.BackgroundColor3 = THEME.FgSecondary
     end
 end)
 
-connect(minBtn.Activated, function()
-    isMinimized = not isMinimized
-    body.Visible = not isMinimized
-    divider.Visible = not isMinimized
-    minBtn.Text = isMinimized and "+" or "-"
+local function setMinimized(minimized)
+    isMinimized = minimized
+    setDockOpen(false)
+    padBody.Visible = not isMinimized
+    miniBar.Visible = isMinimized
+    mainCorner.CornerRadius = isMinimized and UDim.new(1, 0) or UDim.new(0, 16)
     mainFrame.Size = UDim2.new(
         0,
-        CONFIG.BASE_WIDTH,
+        isMinimized and CONFIG.MINI_WIDTH or CONFIG.BASE_WIDTH,
         0,
-        isMinimized and CONFIG.MINIMIZED_HEIGHT or CONFIG.BASE_HEIGHT
+        isMinimized and CONFIG.MINI_HEIGHT or CONFIG.BASE_HEIGHT
     )
     setClampedPosition(mainFrame.Position.X.Offset, mainFrame.Position.Y.Offset)
-    updateConnectionHeader()
-    readoutDirty = true
-    isAnimating = true
+    updateMiniDotIdle()
+end
+
+connect(minBtn.Activated, function()
+    setMinimized(true)
+end)
+
+connect(expandBtn.Activated, function()
+    setMinimized(false)
 end)
 
 connect(closeBtn.Activated, function()
@@ -1233,7 +1210,7 @@ connect(screenGui.AncestryChanged, function(_, parent)
     end
 end)
 
--- === SINGLE LIGHTWEIGHT RGB RENDER LOOP (0 CPU WHEN IDLE) ===
+-- === LIGHTWEIGHT RGB RENDER LOOP (0% CPU WHEN IDLE, RGB ONLY ON INPUTS) ===
 
 connect(RunService.RenderStepped, function(dt)
     if not isAnimating then
@@ -1266,17 +1243,17 @@ connect(RunService.RenderStepped, function(dt)
         if needsPaint then
             local a = bw.alpha
             local hue = (elapsed + bw.phase) % 1
-            local rgbFill = Color3.fromHSV(hue, 0.88, 0.96)
-            local rgbStroke = Color3.fromHSV((hue + 0.06) % 1, 0.72, 1.0)
+            local rgbFill = Color3.fromHSV(hue, 0.86, 0.96)
+            local rgbStroke = Color3.fromHSV((hue + 0.05) % 1, 0.70, 1.0)
 
-            bw.frame.BackgroundColor3 = THEME.BtnIdleBg:Lerp(rgbFill, a)
-            bw.stroke.Color = THEME.BtnIdleStroke:Lerp(rgbStroke, a)
-            bw.stroke.Thickness = 1.2 + 0.7 * a
+            bw.frame.BackgroundColor3 = THEME.Surface2:Lerp(rgbFill, a)
+            bw.stroke.Color = THEME.Rim:Lerp(rgbStroke, a)
+            bw.stroke.Thickness = 1 + 0.6 * a
 
-            local fg = THEME.BtnIdleText:Lerp(THEME.BtnActiveText, a)
+            local fg = THEME.FgSecondary:Lerp(THEME.FgPrimary, a)
             if bw.label then
                 bw.label.TextColor3 = fg
-                bw.label.TextStrokeTransparency = 0.85 - 0.55 * a
+                bw.label.TextStrokeTransparency = 0.9 - 0.55 * a
             end
             if bw.icon then
                 tintVectorIcon(bw.icon, fg)
@@ -1316,15 +1293,15 @@ connect(RunService.RenderStepped, function(dt)
         if needsPaint then
             local a = tw.alpha
             local hue = (elapsed + tw.phase) % 1
-            local rgbFill = Color3.fromHSV(hue, 0.88, 0.96)
-            local rgbStroke = Color3.fromHSV((hue + 0.06) % 1, 0.72, 1.0)
+            local rgbFill = Color3.fromHSV(hue, 0.86, 0.96)
+            local rgbStroke = Color3.fromHSV((hue + 0.05) % 1, 0.70, 1.0)
 
             tw.fill.Size = UDim2.new(1, 0, math.clamp(tw.displayFill, 0, 1), 0)
-            tw.fill.BackgroundColor3 = THEME.BtnIdleBg:Lerp(rgbFill, a)
-            tw.stroke.Color = THEME.BtnIdleStroke:Lerp(rgbStroke, a)
-            tw.stroke.Thickness = 1.2 + 0.7 * a
-            tw.label.TextColor3 = THEME.BtnIdleText:Lerp(THEME.BtnActiveText, a)
-            tw.label.TextStrokeTransparency = 0.85 - 0.55 * a
+            tw.fill.BackgroundColor3 = THEME.Surface2:Lerp(rgbFill, a)
+            tw.stroke.Color = THEME.Rim:Lerp(rgbStroke, a)
+            tw.stroke.Thickness = 1 + 0.6 * a
+            tw.label.TextColor3 = THEME.FgSecondary:Lerp(THEME.FgPrimary, a)
+            tw.label.TextStrokeTransparency = 0.9 - 0.55 * a
         end
     end
 
@@ -1348,67 +1325,31 @@ connect(RunService.RenderStepped, function(dt)
         if needsPaint then
             local a = sw.alpha
             local hue = (elapsed + sw.phase) % 1
-            local rgbFill = Color3.fromHSV(hue, 0.88, 0.96)
-            local rgbStroke = Color3.fromHSV((hue + 0.06) % 1, 0.72, 1.0)
+            local rgbFill = Color3.fromHSV(hue, 0.86, 0.96)
+            local rgbStroke = Color3.fromHSV((hue + 0.05) % 1, 0.70, 1.0)
 
-            sw.knob.BackgroundColor3 = THEME.StickKnobBg:Lerp(rgbFill, a)
-            sw.knobStroke.Color = THEME.StickKnobStroke:Lerp(rgbStroke, a)
-            sw.knobStroke.Thickness = 1.3 + 0.7 * a
-            sw.wellStroke.Color = THEME.StickWellStroke:Lerp(rgbStroke, a * 0.85)
-            sw.wellStroke.Thickness = 1.3 + 0.5 * a
-            sw.label.TextColor3 = THEME.BtnIdleText:Lerp(THEME.BtnActiveText, a)
-            sw.label.TextStrokeTransparency = 0.85 - 0.55 * a
+            sw.knob.BackgroundColor3 = THEME.Surface3:Lerp(rgbFill, a)
+            sw.knobStroke.Color = THEME.Rim:Lerp(rgbStroke, a)
+            sw.knobStroke.Thickness = 1 + 0.6 * a
+            sw.wellStroke.Color = THEME.Hairline:Lerp(rgbStroke, a * 0.75)
+            sw.label.TextColor3 = THEME.FgSecondary:Lerp(THEME.FgPrimary, a)
+            sw.label.TextStrokeTransparency = 0.9 - 0.55 * a
         end
     end
 
-    -- 4. Subtle Synchronized RGB Rim Glow on Main Panel, Status Dot & Live Readout
+    -- 4. Minimized pill live RGB activity dot
     if anyActive then
-        panelGlowAlpha = math.min(1, panelGlowAlpha + safeDt * 12)
+        miniDotAlpha = 1
         anyAnimating = true
-    elseif panelGlowAlpha > 0 then
-        panelGlowAlpha = math.max(0, panelGlowAlpha - fadeStep)
-        if panelGlowAlpha > 0 then
+    elseif miniDotAlpha > 0 then
+        miniDotAlpha = math.max(0, miniDotAlpha - fadeStep)
+        if miniDotAlpha > 0 then
             anyAnimating = true
         end
     end
 
-    local masterRgb = Color3.fromHSV(elapsed, 0.85, 1.0)
-    local softRgb = Color3.fromHSV((elapsed + 0.1) % 1, 0.78, 1.0)
-
-    mainStroke.Color = THEME.PanelStroke:Lerp(masterRgb, panelGlowAlpha * 0.75)
-    readoutStroke.Color = THEME.ReadoutStroke:Lerp(softRgb, panelGlowAlpha * 0.85)
-
-    local idleDot = hasAnyConnectedGamepad() and THEME.DotConnected or THEME.DotDisconnected
-    statusDot.BackgroundColor3 = idleDot:Lerp(masterRgb, panelGlowAlpha)
-
-    if readoutDirty then
-        readoutDirty = false
-        cachedActiveText = buildActiveReadoutText()
-        if cachedActiveText then
-            readoutLabel.Text = cachedActiveText
-            if isMinimized then
-                titleLabel.Text = cachedActiveText
-            end
-        else
-            readoutLabel.Text = "READY  |  PRESS CONTROLLER"
-            if isMinimized then
-                updateConnectionHeader()
-            end
-        end
-    end
-
-    if cachedActiveText then
-        local textRgb = Color3.fromHSV(elapsed, 0.65, 1.0)
-        readoutLabel.TextColor3 = THEME.ReadoutIdle:Lerp(textRgb, math.max(0.25, panelGlowAlpha))
-        if isMinimized then
-            titleLabel.TextColor3 = textRgb
-        end
-    else
-        readoutLabel.TextColor3 = THEME.ReadoutIdle
-        if isMinimized then
-            titleLabel.TextColor3 = THEME.TitleText
-        end
-    end
+    local dotBase = hasAnyConnectedGamepad() and THEME.DotReady or THEME.DotIdle
+    miniDot.BackgroundColor3 = dotBase:Lerp(Color3.fromHSV(elapsed, 0.86, 1.0), miniDotAlpha)
 
     if not anyAnimating then
         isAnimating = false
@@ -1433,11 +1374,12 @@ if okPads and type(initialPads) == "table" then
 end
 
 applyLayoutLabels()
-updateConnectionHeader()
+updateScaleDots()
+updateMiniDotIdle()
 screenGui.Parent = guiParent
 placeDefaultPosition()
 
--- Sync initial state in case a button/stick is already held on load
+-- Sync initial state if a button/stick is already held on load
 if activeGamepad then
     local okState, states = pcall(function()
         return UserInputService:GetGamepadState(activeGamepad)
