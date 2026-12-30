@@ -1,6 +1,6 @@
 # Roblox Controller HUD
 
-Minimal matte-black draggable controller input overlay for Roblox. Quiet graphite surface, symbol-only controls, and smooth RGB lighting strictly on pressed inputs (**0% idle CPU**).
+Minimal, matte-black draggable controller input overlay for Roblox featuring Apple-style spring animations, ergonomic hardware differentiation between Triggers (`L2/R2`) and Bumpers (`L1/R1`), symbol-only settings, and smooth RGB lighting strictly on pressed inputs (**0% idle CPU**).
 
 ## Loadstring
 
@@ -8,19 +8,16 @@ Minimal matte-black draggable controller input overlay for Roblox. Quiet graphit
 loadstring(game:HttpGet("https://raw.githubusercontent.com/asepatauadhi/roblox-controller-hud/main/main.lua"))()
 ```
 
-## Features
+## Highlights
 
-- **Minimal Matte-Black Deck (`264x120`)**: No noisy header banners, no footer boxes, no glowing chrome borders — only the buttons, triggers, and sticks you press light up in smooth RGB.
-- **Full Controller Support (`Gamepad1`–`Gamepad8`)**:
-  - Face buttons (`A / B / X / Y` or crisp PlayStation vector `✕ / ○ / □ / △`)
-  - Unified D-Pad cross with vector chevrons
-  - Bumpers (`LB / RB` or `L1 / R1`) and Analog Triggers (`LT / RT` or `L2 / R2`) with live pressure fill
-  - Analog Thumbsticks (`L / R`) with live movement and `L3 / R3` click feedback
-  - Select & Start hardware pills
-- **Symbol-Only Settings Dock** (tap the quiet `•••` icon at the top center):
-  - **Xbox / PlayStation icon**: switch button labels & vector icons
-  - **Resize icon**: cycle `0.8x` / `1.0x` / `1.25x`
-  - **Padlock icon**: lock drag position (touches pass through when locked)
-  - **Minimize icon**: collapse into a compact `52x24` live-dot pill
-  - **Close icon**: cleanly destroy UI and disconnect all listeners
-- **Bug-Free**: Multi-touch safe drag with viewport clamping, auto-flipping settings dock, `gameProcessedEvent` bypass for gamepads, focus-loss / disconnect state reset, and safe re-execution cleanup.
+- **Pro Matte-Black Deck (`256x132`)**: Quiet smoked-obsidian surface with subtle translucent hairlines, seamless D-Pad cross, and vivid RGB exclusively on active inputs.
+- **Distinct Trigger vs Bumper Ergonomics**:
+  - **L2 / R2 (`LT / RT`)**: Tall sculpted trigger paddles (`38x22`) with tactile top grip ridge, smooth spring analog pressure fill (`0%–100%`), and physical pull-depth travel.
+  - **L1 / R1 (`LB / RB`)**: Slim wide shoulder bumper bars (`54x12`) positioned directly underneath the triggers with crisp tactile micro-squish.
+- **Super-Smooth Spring Physics**: Critically damped spring animations for entrance/close, button tactile press, trigger fill, sub-pixel analog stick gliding, scale switching, floating dock slide, minimize morph, and silky jitter-free dragging — dropping to **0% CPU** once settled.
+- **Symbol-Only Floating Settings Dock** (tap `•••` at top center):
+  - Xbox (`⊗`) / PlayStation (`△`) layout switch
+  - Resize (`⤢` with 3 step dots: `0.8x` / `1.0x` / `1.25x`)
+  - Lock drag (padlock — passes touches through when locked)
+  - Minimize (`—` morphs into a `52x24` live-RGB dot pill)
+  - Close (`×` fades out and disconnects all listeners)
